@@ -1,12 +1,86 @@
-import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { Button, StyleSheet, TextInput, View } from 'react-native';
+import MapView, { Marker } from 'react-native-maps';
+import { useState } from 'react';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 export default function App() {
+
+  const [address, setAddress] = useState('');
+  const [restaurants, setRestaurants] = useState([]);
+
+  const defaultCoordinates = {
+    latitude: 60.200692,
+    longitude: 24.934302,
+    latitudeDelta: 0.0322,
+    longitudeDelta: 0.0221,
+  };
+
+  const [coordinates, setCoordinates] = useState(defaultCoordinates);
+
+  const fetchRegion = async () => {
+    if (!address) {
+      return;
+    }
+    const apiKey = process.env.EXPO_PUBLIC_API_KEY;
+    const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${address}&key=${apiKey}`;
+    try {
+      const response = await fetch(url);
+      const data = await response.json();
+      const latitude = data.results[0].geometry.location.lat;
+      const longitude = data.results[0].geometry.location.lng;
+      setCoordinates(prev => ({
+        ...prev,
+        latitude: latitude,
+        longitude: longitude,
+      }))
+      fetchRestaurants(latitude, longitude);
+    } catch (error) {
+      console.error('Error fetching geocode data:', error);
+    }
+  };
+
+  const fetchRestaurants = async (latitude, longitude) => {
+    const apiKey = process.env.EXPO_PUBLIC_API_KEY;
+    const url = `https://maps.googleapis.com/maps/api/place/nearbysearch/json?location=${latitude},${longitude}&radius=500&type=restaurant&key=${apiKey}`;
+    try {
+      const response = await fetch(url);
+      const data = await response.json();
+      const restaurantData = data.results.map(restaurant => ({
+        name: restaurant.name,
+        address: restaurant.vicinity,
+        latitude: restaurant.geometry.location.lat,
+        longitude: restaurant.geometry.location.lng,
+      }));
+      setRestaurants(restaurantData);
+    } catch (error) {
+      console.error('Error fetching nearby restaurants:', error);
+    }
+  };
+
   return (
-    <View style={styles.container}>
-      <Text>Open up App.js to start working on your app!</Text>
-      <StatusBar style="auto" />
-    </View>
+    <SafeAreaProvider>
+      <SafeAreaView style={styles.container}>
+        <MapView
+          style={{ width: '100%', height: '100%', flex: 1 }}
+          region={coordinates}>
+          {restaurants.map((restaurant, index) => (
+            <Marker
+              key={index}
+              coordinate={{ latitude: restaurant.latitude, longitude: restaurant.longitude }}
+              title={restaurant.name}
+              description={restaurant.address} />
+          ))}
+        </MapView>
+        <View style={{ paddingBottom: 60, paddingTop: 20, alignContent: 'center', justifyContent: 'center', width: '80%' }}>
+          <TextInput
+            placeholder="Enter address"
+            value={address}
+            onChangeText={setAddress}
+          />
+          <Button title="Show" onPress={fetchRegion} />
+        </View>
+      </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
 
